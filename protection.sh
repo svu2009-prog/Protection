@@ -20,7 +20,7 @@ set -o pipefail
 # Переменные
 username=""
 USE_SUDO=""
-PROTECTION_VERSION="1.7.28"
+PROTECTION_VERSION="1.7.29"
 PROTECTION_COMMAND_PATH="/usr/local/bin/protection"
 PROTECTION_UPDATE_URL="https://raw.githubusercontent.com/svu2009-prog/Protection/main/protection.sh"
 # Аргументы исходного запуска сохраняются для корректного перезапуска после обновления.
@@ -2131,8 +2131,9 @@ change_port_ssh() {
     local ipv6_listen="no" ipv4_before="no"
 
     current_port="$(get_ssh_port)"
+    old_ports="$(get_ssh_ports)"
     ssh_ipv4_listening "$current_port" && ipv4_before="yes"
-    if [[ "$(prompt_yes_no "Порты SSH = $(get_ssh_ports | paste -sd, -). Изменить порт?" "no")" != "yes" ]]; then
+    if [[ "$(prompt_yes_no "Порты SSH = $(printf '%s\n' "$old_ports" | paste -sd, -). Изменить порт?" "no")" != "yes" ]]; then
         return 0
     fi
 
@@ -2305,16 +2306,19 @@ change_port_ssh() {
     if [[ "$ipv6_listen" != yes && "$unit" == *.socket ]]; then
         yellow "IPv6 недоступен: в socket drop-in записан только IPv4-адрес (0.0.0.0:$new_port)."
     fi
-    if [[ "$current_port" != "$new_port" ]] && command -v ufw >/dev/null 2>&1 &&
-        ufw status 2>/dev/null | grep -q 'Status: active' && ufw_rule_exists "$current_port/tcp"; then
-        yellow "В UFW остаётся правило для старого порта $current_port/tcp. Проверьте вход на новый порт из второй сессии."
-        if [[ "$(prompt_yes_no "Удалить правило UFW для старого порта $current_port/tcp?" "no")" == "yes" ]]; then
-            if echo "y" | ufw delete allow "$current_port/tcp" >/dev/null 2>&1; then
-                purple "Правило $current_port/tcp удалено из UFW."
-            else
-                red "Не удалось удалить правило $current_port/tcp."
+    if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then
+        local old_port
+        for old_port in $old_ports; do
+            [[ "$old_port" != "$new_port" ]] || continue
+            yellow "Проверьте правило UFW для старого порта $old_port/tcp."
+            if [[ "$(prompt_yes_no "Удалить правило UFW для старого порта $old_port/tcp?" "no")" == "yes" ]]; then
+                if echo "y" | ${USE_SUDO:+$USE_SUDO }ufw delete allow "$old_port/tcp" >/dev/null 2>&1; then
+                    purple "Правило для старого порта $old_port/tcp удалено из UFW."
+                else
+                    yellow "Правило для старого порта $old_port/tcp в UFW не найдено или не удалено."
+                fi
             fi
-        fi
+        done
     fi
     if [[ -f /etc/fail2ban/jail.local ]] && ! grep -qE "^[[:space:]]*port[[:space:]]*=[[:space:]]*${new_port}([,[:space:]]|$)" /etc/fail2ban/jail.local; then
         yellow "Проверьте порт Fail2ban: /etc/fail2ban/jail.local."

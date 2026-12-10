@@ -20,7 +20,7 @@ set -o pipefail
 # Переменные
 username=""
 USE_SUDO=""
-PROTECTION_VERSION="1.7.31"
+PROTECTION_VERSION="1.7.32"
 PROTECTION_COMMAND_PATH="/usr/local/bin/protection"
 PROTECTION_UPDATE_URL="https://raw.githubusercontent.com/svu2009-prog/Protection/main/protection.sh"
 # Аргументы исходного запуска сохраняются для корректного перезапуска после обновления.
@@ -2107,8 +2107,8 @@ disable_root_ssh() {
             fi
             if set_permit_root_login no; then
                 purple "Вход root по SSH отключен."
-                yellow "Не закрывайте это окно: проверьте вход пользователем с правами sudo в отдельной SSH-сессии."
-                yellow "Текущую сессию можно закрыть только после успешной проверки нового входа."
+                red "Не закрывайте это окно: проверьте вход пользователем с правами sudo в отдельной SSH-сессии."
+                red "Текущую сессию можно закрыть только после успешной проверки нового входа."
             fi
         elif [[ "$(prompt_yes_no "Полностью включить вход root по SSH (разрешить вход по паролю)?" "no")" == "yes" ]]; then
             if set_permit_root_login yes; then
@@ -2123,8 +2123,8 @@ disable_root_ssh() {
             fi
             if set_permit_root_login no; then
                 purple "Вход root по SSH отключен."
-                yellow "Не закрывайте это окно: проверьте вход пользователем с правами sudo в отдельной SSH-сессии."
-                yellow "Текущую сессию можно закрыть только после успешной проверки нового входа."
+                red "Не закрывайте это окно: проверьте вход пользователем с правами sudo в отдельной SSH-сессии."
+                red "Текущую сессию можно закрыть только после успешной проверки нового входа."
             fi
         fi
     fi

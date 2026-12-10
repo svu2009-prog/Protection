@@ -20,7 +20,7 @@ set -o pipefail
 # Переменные
 username=""
 USE_SUDO=""
-PROTECTION_VERSION="1.7.29"
+PROTECTION_VERSION="1.7.30"
 PROTECTION_COMMAND_PATH="/usr/local/bin/protection"
 PROTECTION_UPDATE_URL="https://raw.githubusercontent.com/svu2009-prog/Protection/main/protection.sh"
 # Аргументы исходного запуска сохраняются для корректного перезапуска после обновления.
@@ -1750,10 +1750,11 @@ restore_sshd_dropin() {
 }
 
 # Проверка наличия другого рабочего способа входа по SSH с правами администратора.
-# Пароль учитывается только при явно разрешенной PasswordAuthentication.
+# Пароль учитывается при разрешенной PasswordAuthentication или keyboard-interactive/PAM.
 has_alternative_ssh_access() {
-    local user uid shell home password_auth pubkey_auth status
+    local user uid shell home password_auth kbdinteractive_auth pubkey_auth status
     password_auth=$(sshd -T 2>/dev/null | awk '/^passwordauthentication/ {print $2; exit}')
+    kbdinteractive_auth=$(sshd -T 2>/dev/null | awk '/^kbdinteractiveauthentication/ {print $2; exit}')
     pubkey_auth=$(sshd -T 2>/dev/null | awk '/^pubkeyauthentication/ {print $2; exit}')
 
     while IFS=: read -r user _ uid _ _ home shell; do
@@ -1764,7 +1765,7 @@ has_alternative_ssh_access() {
         if [[ "$pubkey_auth" != "no" && -s "$home/.ssh/authorized_keys" ]]; then
             return 0
         fi
-        if [[ "$password_auth" == "yes" ]]; then
+        if [[ "$password_auth" == "yes" || "$kbdinteractive_auth" == "yes" ]]; then
             status=$(passwd -S "$user" 2>/dev/null | awk '{print $2}')
             [[ "$status" == "P" ]] && return 0
         fi
@@ -1852,8 +1853,11 @@ toggle_pubkey_auth() {
     [[ -z "$current_val" ]] && current_val="yes"
 
     if [[ "$current_val" == "yes" ]]; then
-        if [[ "$(sshd -T 2>/dev/null | awk '/^passwordauthentication/ {print $2; exit}')" != "yes" ]]; then
-            red "Отключение ключей отменено: вход по паролю (PasswordAuthentication) не разрешён, вы потеряете SSH-доступ."
+        local password_auth kbdinteractive_auth
+        password_auth=$(sshd -T 2>/dev/null | awk '/^passwordauthentication/ {print $2; exit}')
+        kbdinteractive_auth=$(sshd -T 2>/dev/null | awk '/^kbdinteractiveauthentication/ {print $2; exit}')
+        if [[ "$password_auth" != "yes" && "$kbdinteractive_auth" != "yes" ]]; then
+            red "Отключение ключей отменено: парольная SSH-аутентификация не разрешена, вы потеряете SSH-доступ."
             return 1
         fi
         yellow "ВНИМАНИЕ: После отключения аутентификации по ключу вход будет возможен только по паролю."
